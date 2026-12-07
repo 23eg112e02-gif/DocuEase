@@ -1,26 +1,32 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import Card from '../../components/common/Card.jsx';
 import Button from '../../components/common/Button.jsx';
 import UploadForm from '../../components/upload/UploadForm.jsx';
+import ConfirmModal from '../../components/common/ConfirmModal.jsx';
+import Toast from '../../components/common/Toast.jsx';
+import useToast from '../../hooks/useToast.js';
 import { listUploads, uploadFile, deleteUpload } from '../../services/uploadService.js';
 import { formatDateTime } from '../../utils/formatter.js';
-import { FileText, Trash2, FileCode, CheckCircle2, ArrowRight, ExternalLink } from 'lucide-react';
+import { FileText, Trash2, FileCode, CheckCircle2, ArrowRight } from 'lucide-react';
 
 const UploadsPage = () => {
-  const navigate = useNavigate();
+  const { toast, showToast, clearToast } = useToast();
   const [uploads, setUploads] = useState([]);
   const [file, setFile] = useState(null);
   const [importAsDocument, setImportAsDocument] = useState(true);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [importedDoc, setImportedDoc] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const refreshUploads = async () => {
     try {
       const data = await listUploads();
       setUploads(data.uploads || []);
-    } catch (_e) {}
+    } catch (_e) {
+      showToast('Failed to load uploads', 'error');
+    }
   };
 
   useEffect(() => {
@@ -46,25 +52,30 @@ const UploadsPage = () => {
       setFile(null);
       await refreshUploads();
       setMessage('File processed successfully');
+      showToast('File processed successfully', 'success');
 
       if (result.importedDocument?._id) {
         setImportedDoc(result.importedDocument);
       }
     } catch (error) {
-      setMessage(error?.response?.data?.message || 'Upload failed');
+      const msg = error?.response?.data?.message || 'Upload failed';
+      setMessage(msg);
+      showToast(msg, 'error');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDelete = async (uploadId) => {
-    if (window.confirm('Delete this uploaded file?')) {
-      try {
-        await deleteUpload(uploadId);
-        await refreshUploads();
-      } catch (_e) {
-        alert('Failed to delete upload');
-      }
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteUpload(deleteTarget);
+      await refreshUploads();
+      showToast('Upload deleted', 'success');
+    } catch (_e) {
+      showToast('Failed to delete upload', 'error');
+    } finally {
+      setDeleteTarget(null);
     }
   };
 
@@ -134,7 +145,7 @@ const UploadsPage = () => {
 
                 <button
                   type="button"
-                  onClick={() => handleDelete(upload._id)}
+                  onClick={() => setDeleteTarget(upload._id)}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
                   title="Delete record"
                 >
@@ -152,6 +163,18 @@ const UploadsPage = () => {
           </div>
         </Card>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Delete upload?"
+        message="Delete this uploaded file record? This cannot be undone."
+        confirmLabel="Delete"
+        danger
+      />
+
+      <Toast message={toast.message} type={toast.type} onClose={clearToast} />
     </div>
   );
 };

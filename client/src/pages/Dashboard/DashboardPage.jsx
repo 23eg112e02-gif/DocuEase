@@ -3,34 +3,41 @@ import { Link, useNavigate } from 'react-router-dom';
 import Card from '../../components/common/Card.jsx';
 import Button from '../../components/common/Button.jsx';
 import DocumentTable from '../../components/dashboard/DocumentTable.jsx';
+import ConfirmModal from '../../components/common/ConfirmModal.jsx';
+import Toast from '../../components/common/Toast.jsx';
+import TemplateDetailsModal from '../../components/editor/TemplateDetailsModal.jsx';
+import useToast from '../../hooks/useToast.js';
 import { api } from '../../services/api.js';
 import { createDocument, duplicateDocument, deleteDocument } from '../../services/documentService.js';
 import { exportDocx, exportPdf } from '../../services/exportService.js';
-import { formatDateTime, truncateText, titleCase } from '../../utils/formatter.js';
-import { DOCUMENT_TEMPLATES } from '../../utils/templates.js';
+import { formatDateTime } from '../../utils/formatter.js';
+import { DOCUMENT_TEMPLATES, getStaticTemplateContent } from '../../utils/templates.js';
 import {
   Plus, Search, LayoutGrid, List as ListIcon, MoreVertical, 
-  Copy, Trash2, Download, FileText, Upload, Clock, Filter,
-  FilePlus, ExternalLink, Sparkles
+  Copy, Trash2, Download, FileText, Upload, Clock,
+  ExternalLink
 } from 'lucide-react';
 
 const DashboardPage = () => {
   const navigate = useNavigate();
+  const { toast, showToast, clearToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState({ documents: [], uploads: [], stats: { documentCount: 0, uploadCount: 0 } });
   
-  // Dashboard UI state
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'draft' | 'published' | 'archived'
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [viewMode, setViewMode] = useState('grid');
   const [activeMenuDocId, setActiveMenuDocId] = useState(null);
-  const [actionMessage, setActionMessage] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [pendingTemplate, setPendingTemplate] = useState(null);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
 
   const loadDashboard = async () => {
     try {
       const res = await api.get('/dashboard');
       setData(res.data.data);
     } catch (_e) {
+      showToast('Failed to load dashboard', 'error');
     } finally {
       setLoading(false);
     }
@@ -40,7 +47,6 @@ const DashboardPage = () => {
     loadDashboard();
   }, []);
 
-  // Filter documents
   const filteredDocuments = useMemo(() => {
     return (data.documents || []).filter((doc) => {
       const matchesSearch = !searchQuery.trim() || 
@@ -53,18 +59,33 @@ const DashboardPage = () => {
     });
   }, [data.documents, searchQuery, statusFilter]);
 
-  const handleCreateFromTemplate = async (template) => {
+  const createFromContent = async (title, content) => {
     try {
       const doc = await createDocument({
-        title: template.title,
-        content: template.content,
+        title,
+        content,
         status: 'draft',
         source: 'manual'
       });
       navigate(`/documents/${doc.document._id}`);
     } catch (_e) {
-      alert('Error creating document from template');
+      showToast('Error creating document from template', 'error');
     }
+  };
+
+  const handleCreateFromTemplate = (template) => {
+    if (template.id === 'blank' || !template.structured) {
+      createFromContent(template.title, getStaticTemplateContent(template.id) || template.content || '');
+      return;
+    }
+    setPendingTemplate(template);
+    setTemplateModalOpen(true);
+  };
+
+  const handleTemplateSubmit = async ({ title, content }) => {
+    setTemplateModalOpen(false);
+    setPendingTemplate(null);
+    await createFromContent(title, content);
   };
 
   const handleDuplicate = async (docId) => {
@@ -72,24 +93,27 @@ const DashboardPage = () => {
     try {
       await duplicateDocument(docId);
       await loadDashboard();
-      setActionMessage('Document duplicated successfully');
-      setTimeout(() => setActionMessage(''), 3000);
+      showToast('Document duplicated successfully', 'success');
     } catch (_e) {
-      alert('Error duplicating document');
+      showToast('Error duplicating document', 'error');
     }
   };
 
-  const handleDelete = async (docId) => {
+  const handleDeleteRequest = (docId) => {
     setActiveMenuDocId(null);
-    if (window.confirm('Are you sure you want to delete this document?')) {
-      try {
-        await deleteDocument(docId);
-        await loadDashboard();
-        setActionMessage('Document deleted');
-        setTimeout(() => setActionMessage(''), 3000);
-      } catch (_e) {
-        alert('Error deleting document');
-      }
+    setDeleteTarget(docId);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteDocument(deleteTarget);
+      await loadDashboard();
+      showToast('Document deleted', 'success');
+    } catch (_e) {
+      showToast('Error deleting document', 'error');
+    } finally {
+      setDeleteTarget(null);
     }
   };
 
@@ -106,7 +130,6 @@ const DashboardPage = () => {
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto px-4 py-6">
-      {/* Top Banner & Quick Actions */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="text-xs font-bold uppercase tracking-[0.25em] text-blue-600">Workspace</span>
@@ -125,19 +148,12 @@ const DashboardPage = () => {
         </div>
       </div>
 
-      {actionMessage && (
-        <div className="rounded-xl bg-blue-50 border border-blue-200 p-3 text-xs text-blue-800 animate-in fade-in">
-          {actionMessage}
-        </div>
-      )}
-
-      {/* Google Docs Template Gallery */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">Start a new document</h2>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {DOCUMENT_TEMPLATES.map((tmpl) => (
             <div
               key={tmpl.id}
@@ -160,12 +176,10 @@ const DashboardPage = () => {
         </div>
       </section>
 
-      {/* Document Library Section: Search, Filters, View Modes */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
           <h2 className="text-xl font-bold text-slate-900">Recent Documents</h2>
 
-          {/* Search bar */}
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
             <div className="relative flex-1 sm:w-64">
               <Search size={15} className="absolute left-3 top-2.5 text-slate-400" />
@@ -178,7 +192,6 @@ const DashboardPage = () => {
               />
             </div>
 
-            {/* Status Filter */}
             <div className="flex rounded-xl bg-slate-100 p-1">
               {['all', 'draft', 'published', 'archived'].map((status) => (
                 <button
@@ -196,7 +209,6 @@ const DashboardPage = () => {
               ))}
             </div>
 
-            {/* View Mode Switcher */}
             <div className="flex rounded-xl bg-slate-100 p-1">
               <button
                 type="button"
@@ -222,7 +234,6 @@ const DashboardPage = () => {
           </div>
         </div>
 
-        {/* View Mode: Grid View Cards */}
         {viewMode === 'grid' ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredDocuments.map((doc) => (
@@ -231,7 +242,6 @@ const DashboardPage = () => {
                 className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-blue-300 hover:shadow-md"
               >
                 <Link to={`/documents/${doc._id}`} className="space-y-3 block">
-                  {/* Card Preview Header */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
@@ -251,20 +261,17 @@ const DashboardPage = () => {
                     </div>
                   </div>
 
-                  {/* Document snippet preview */}
                   <p className="text-xs text-slate-500 line-clamp-3 min-h-[48px] bg-slate-50/60 p-2 rounded-xl border border-slate-100">
                     {doc.content?.replace(/<[^>]+>/g, '') || 'Empty document...'}
                   </p>
                 </Link>
 
-                {/* Footer info & 3-dots Menu */}
                 <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-400">
                   <span className="flex items-center gap-1">
                     <Clock size={12} />
                     {formatDateTime(doc.updatedAt)}
                   </span>
 
-                  {/* 3-dots Menu */}
                   <div className="relative">
                     <button
                       type="button"
@@ -309,7 +316,7 @@ const DashboardPage = () => {
                         <div className="my-1 border-t border-slate-100" />
                         <button
                           type="button"
-                          onClick={() => handleDelete(doc._id)}
+                          onClick={() => handleDeleteRequest(doc._id)}
                           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-red-600 hover:bg-red-50 text-left"
                         >
                           <Trash2 size={14} /> Delete
@@ -334,7 +341,6 @@ const DashboardPage = () => {
         )}
       </section>
 
-      {/* Uploads Quick Summary */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -359,6 +365,28 @@ const DashboardPage = () => {
           )}
         </div>
       </section>
+
+      <TemplateDetailsModal
+        isOpen={templateModalOpen}
+        onClose={() => {
+          setTemplateModalOpen(false);
+          setPendingTemplate(null);
+        }}
+        template={pendingTemplate}
+        onSubmit={handleTemplateSubmit}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Delete document?"
+        message="Are you sure you want to delete this document? This cannot be undone."
+        confirmLabel="Delete"
+        danger
+      />
+
+      <Toast message={toast.message} type={toast.type} onClose={clearToast} />
     </div>
   );
 };
