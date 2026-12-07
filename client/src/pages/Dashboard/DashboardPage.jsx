@@ -13,7 +13,7 @@ import { exportDocx, exportPdf } from '../../services/exportService.js';
 import { formatDateTime } from '../../utils/formatter.js';
 import { DOCUMENT_TEMPLATES, getStaticTemplateContent } from '../../utils/templates.js';
 import {
-  Plus, Search, LayoutGrid, List as ListIcon, MoreVertical, 
+  Plus, Search, LayoutGrid, List as ListIcon, MoreVertical,
   Copy, Trash2, Download, FileText, Upload, Clock,
   ExternalLink
 } from 'lucide-react';
@@ -23,14 +23,16 @@ const DashboardPage = () => {
   const { toast, showToast, clearToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState({ documents: [], uploads: [], stats: { documentCount: 0, uploadCount: 0 } });
-  
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [viewMode, setViewMode] = useState('grid');
   const [activeMenuDocId, setActiveMenuDocId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const [pendingTemplate, setPendingTemplate] = useState(null);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const loadDashboard = async () => {
     try {
@@ -45,14 +47,16 @@ const DashboardPage = () => {
 
   useEffect(() => {
     loadDashboard();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filteredDocuments = useMemo(() => {
     return (data.documents || []).filter((doc) => {
-      const matchesSearch = !searchQuery.trim() || 
+      const matchesSearch =
+        !searchQuery.trim() ||
         doc.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         doc.content?.toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       const matchesStatus = statusFilter === 'all' || doc.status === statusFilter;
 
       return matchesSearch && matchesStatus;
@@ -60,32 +64,36 @@ const DashboardPage = () => {
   }, [data.documents, searchQuery, statusFilter]);
 
   const createFromContent = async (title, content) => {
+    setCreating(true);
     try {
       const doc = await createDocument({
-        title,
-        content,
+        title: title || 'Untitled Document',
+        content: content || '',
         status: 'draft',
         source: 'manual'
       });
       navigate(`/documents/${doc.document._id}`);
     } catch (_e) {
-      showToast('Error creating document from template', 'error');
+      showToast('Error creating document', 'error');
+    } finally {
+      setCreating(false);
+      setTemplateModalOpen(false);
+      setPendingTemplate(null);
     }
   };
 
   const handleCreateFromTemplate = (template) => {
-    if (template.id === 'blank' || !template.structured) {
-      createFromContent(template.title, getStaticTemplateContent(template.id) || template.content || '');
+    if (template.structured && template.id !== 'blank') {
+      setPendingTemplate(template);
+      setTemplateModalOpen(true);
       return;
     }
-    setPendingTemplate(template);
-    setTemplateModalOpen(true);
+    const content = getStaticTemplateContent(template.id) || template.content || '';
+    createFromContent(template.title, content);
   };
 
-  const handleTemplateSubmit = async ({ title, content }) => {
-    setTemplateModalOpen(false);
-    setPendingTemplate(null);
-    await createFromContent(title, content);
+  const handleTemplateSubmit = ({ title, content }) => {
+    createFromContent(title, content);
   };
 
   const handleDuplicate = async (docId) => {
@@ -93,7 +101,7 @@ const DashboardPage = () => {
     try {
       await duplicateDocument(docId);
       await loadDashboard();
-      showToast('Document duplicated successfully', 'success');
+      showToast('Document duplicated', 'success');
     } catch (_e) {
       showToast('Error duplicating document', 'error');
     }
@@ -106,14 +114,16 @@ const DashboardPage = () => {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
+    setDeleteLoading(true);
     try {
       await deleteDocument(deleteTarget);
       await loadDashboard();
-      showToast('Document deleted', 'success');
+      showToast('Document deleted', 'info');
+      setDeleteTarget(null);
     } catch (_e) {
       showToast('Error deleting document', 'error');
     } finally {
-      setDeleteTarget(null);
+      setDeleteLoading(false);
     }
   };
 
@@ -122,7 +132,7 @@ const DashboardPage = () => {
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="flex items-center gap-3 text-sm text-slate-600">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-          Loading your Google Docs workspace...
+          Loading workspace...
         </div>
       </div>
     );
@@ -157,7 +167,7 @@ const DashboardPage = () => {
           {DOCUMENT_TEMPLATES.map((tmpl) => (
             <div
               key={tmpl.id}
-              onClick={() => handleCreateFromTemplate(tmpl)}
+              onClick={() => !creating && handleCreateFromTemplate(tmpl)}
               className="group cursor-pointer rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md flex flex-col justify-between min-h-[140px]"
             >
               <div className="space-y-2">
@@ -251,10 +261,15 @@ const DashboardPage = () => {
                         <h3 className="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition truncate max-w-[160px]">
                           {doc.title}
                         </h3>
-                        <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                          doc.status === 'published' ? 'bg-emerald-50 text-emerald-700' :
-                          doc.status === 'archived' ? 'bg-slate-100 text-slate-600' : 'bg-blue-50 text-blue-700'
-                        }`}>
+                        <span
+                          className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                            doc.status === 'published'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : doc.status === 'archived'
+                                ? 'bg-slate-100 text-slate-600'
+                                : 'bg-blue-50 text-blue-700'
+                          }`}
+                        >
                           {doc.status}
                         </span>
                       </div>
@@ -301,14 +316,24 @@ const DashboardPage = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => exportPdf({ documentId: doc._id, title: doc.title, content: doc.content })}
+                          onClick={() => {
+                            setActiveMenuDocId(null);
+                            exportPdf({ documentId: doc._id, title: doc.title, content: doc.content })
+                              .then(() => showToast('PDF downloaded', 'success'))
+                              .catch(() => showToast('PDF export failed', 'error'));
+                          }}
                           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-slate-700 hover:bg-blue-50 hover:text-blue-700 text-left"
                         >
                           <Download size={14} /> Export PDF
                         </button>
                         <button
                           type="button"
-                          onClick={() => exportDocx({ documentId: doc._id, title: doc.title, content: doc.content })}
+                          onClick={() => {
+                            setActiveMenuDocId(null);
+                            exportDocx({ documentId: doc._id, title: doc.title, content: doc.content })
+                              .then(() => showToast('Word downloaded', 'success'))
+                              .catch(() => showToast('Word export failed', 'error'));
+                          }}
                           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-slate-700 hover:bg-blue-50 hover:text-blue-700 text-left"
                         >
                           <Download size={14} /> Export Word
@@ -360,9 +385,7 @@ const DashboardPage = () => {
               <p className="text-[10px] text-slate-400">{formatDateTime(upload.createdAt)}</p>
             </div>
           ))}
-          {!data.uploads.length && (
-            <p className="text-xs text-slate-400 py-2">No files uploaded yet.</p>
-          )}
+          {!data.uploads.length && <p className="text-xs text-slate-400 py-2">No files uploaded yet.</p>}
         </div>
       </section>
 
@@ -378,12 +401,13 @@ const DashboardPage = () => {
 
       <ConfirmModal
         isOpen={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => !deleteLoading && setDeleteTarget(null)}
         onConfirm={handleConfirmDelete}
         title="Delete document?"
         message="Are you sure you want to delete this document? This cannot be undone."
         confirmLabel="Delete"
         danger
+        loading={deleteLoading}
       />
 
       <Toast message={toast.message} type={toast.type} onClose={clearToast} />

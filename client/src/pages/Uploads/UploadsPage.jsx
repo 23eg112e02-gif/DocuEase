@@ -19,6 +19,7 @@ const UploadsPage = () => {
   const [message, setMessage] = useState('');
   const [importedDoc, setImportedDoc] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const refreshUploads = async () => {
     try {
@@ -31,6 +32,7 @@ const UploadsPage = () => {
 
   useEffect(() => {
     refreshUploads();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleSubmit = async (event) => {
@@ -52,7 +54,7 @@ const UploadsPage = () => {
       setFile(null);
       await refreshUploads();
       setMessage('File processed successfully');
-      showToast('File processed successfully', 'success');
+      showToast('File uploaded', 'success');
 
       if (result.importedDocument?._id) {
         setImportedDoc(result.importedDocument);
@@ -68,14 +70,16 @@ const UploadsPage = () => {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
+    setDeleteLoading(true);
     try {
       await deleteUpload(deleteTarget);
       await refreshUploads();
-      showToast('Upload deleted', 'success');
+      showToast('Upload deleted', 'info');
+      setDeleteTarget(null);
     } catch (_e) {
       showToast('Failed to delete upload', 'error');
     } finally {
-      setDeleteTarget(null);
+      setDeleteLoading(false);
     }
   };
 
@@ -139,7 +143,9 @@ const UploadsPage = () => {
                   </div>
                   <div className="min-w-0">
                     <p className="font-bold text-slate-900 truncate max-w-xs">{upload.originalName}</p>
-                    <p className="text-[11px] text-slate-500">{upload.fileType} &bull; {formatDateTime(upload.createdAt)}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {upload.fileType} &bull; {formatDateTime(upload.createdAt)}
+                    </p>
                   </div>
                 </div>
 
@@ -166,12 +172,13 @@ const UploadsPage = () => {
 
       <ConfirmModal
         isOpen={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => !deleteLoading && setDeleteTarget(null)}
         onConfirm={handleConfirmDelete}
         title="Delete upload?"
-        message="Delete this uploaded file record? This cannot be undone."
+        message="Delete this uploaded file record?"
         confirmLabel="Delete"
         danger
+        loading={deleteLoading}
       />
 
       <Toast message={toast.message} type={toast.type} onClose={clearToast} />
