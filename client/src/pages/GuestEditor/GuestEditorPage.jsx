@@ -4,21 +4,36 @@ import { useEditorContext } from '../../context/useEditorContext.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import RichTextEditor from '../../editor/RichTextEditor.jsx';
 import { createDocument } from '../../services/documentService.js';
-import { exportDocx, exportHtml, exportMd, exportPdf, exportTxt } from '../../services/exportService.js';
+import { exportDocx, exportHtml, exportMd, exportPdf, exportTxt, exportPptx } from '../../services/exportService.js';
+import { DOCUMENT_TEMPLATES, getStaticTemplateContent } from '../../utils/templates.js';
+import TemplateDetailsModal from '../../components/editor/TemplateDetailsModal.jsx';
+import ConfirmModal from '../../components/common/ConfirmModal.jsx';
+import Toast from '../../components/common/Toast.jsx';
+import useToast from '../../hooks/useToast.js';
 import { 
-  FileText, HardDrive, ArrowRight, UserPlus, 
+  HardDrive, ArrowRight, UserPlus, 
   Sparkles, CheckCircle2, AlertCircle, LayoutTemplate
 } from 'lucide-react';
-import { DOCUMENT_TEMPLATES } from '../../utils/templates.js';
+
+const isEditorEmpty = (html) => {
+  if (!html) return true;
+  const text = html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+  return text.length === 0;
+};
 
 const GuestEditorPage = () => {
-  const { guestDocument, setGuestTitle, setGuestContent, resetGuestDocument, lastSavedAt } = useEditorContext();
+  const { guestDocument, setGuestTitle, setGuestContent, resetGuestDocument } = useEditorContext();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { toast, showToast, clearToast } = useToast();
 
   const [isSavingToAccount, setIsSavingToAccount] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [pendingTemplate, setPendingTemplate] = useState(null);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [confirmState, setConfirmState] = useState({ open: false, type: null });
+  const [exportLoading, setExportLoading] = useState(false);
 
   const exportPayload = useMemo(
     () => ({
@@ -28,9 +43,20 @@ const GuestEditorPage = () => {
     [guestDocument.content, guestDocument.title]
   );
 
+  const runExport = async (fn, label) => {
+    setExportLoading(true);
+    try {
+      await fn(exportPayload);
+      showToast(`${label} downloaded`, 'success');
+    } catch (err) {
+      showToast(err?.response?.data?.message || `Failed to export ${label}`, 'error');
+    } finally {
+      setExportLoading(false);
+    }
+  };
+
   const handleSaveToAccount = async () => {
     if (!user) {
-      // Prompt sign in / register, keeping current draft in localStorage
       navigate('/register', { state: { fromGuest: true } });
       return;
     }
@@ -44,7 +70,6 @@ const GuestEditorPage = () => {
         status: 'draft',
         source: 'manual'
       });
-      // Redirect to newly saved account document
       navigate(`/documents/${result.document._id}`);
     } catch (err) {
       setSaveError(err?.response?.data?.message || 'Failed to save to account');
@@ -53,24 +78,60 @@ const GuestEditorPage = () => {
     }
   };
 
-  const handleApplyTemplate = (template) => {
-    if (guestDocument.content && !window.confirm('Apply template? This will replace your current guest draft.')) {
+  const applyTemplateContent = (title, content) => {
+    setGuestTitle(title);
+    setGuestContent(content);
+    setShowTemplates(false);
+    setTemplateModalOpen(false);
+    setPendingTemplate(null);
+    showToast('Template applied', 'success');
+  };
+
+  const handleSelectTemplate = (template) => {
+    const empty = isEditorEmpty(guestDocument.content);
+
+    if (!empty) {
+      setPendingTemplate(template);
+      setConfirmState({ open: true, type: 'overwrite' });
       return;
     }
-    setGuestTitle(template.title);
-    setGuestContent(template.content);
-    setShowTemplates(false);
+
+    if (template.structured && template.id !== 'blank') {
+      setPendingTemplate(template);
+      setTemplateModalOpen(true);
+    } else {
+      applyTemplateContent(template.title, getStaticTemplateContent(template.id) || template.content || '');
+    }
+  };
+
+  const handleConfirmOverwrite = () => {
+    const template = pendingTemplate;
+    setConfirmState({ open: false, type: null });
+    if (!template) return;
+
+    if (template.structured && template.id !== 'blank') {
+      setTemplateModalOpen(true);
+    } else {
+      applyTemplateContent(template.title, getStaticTemplateContent(template.id) || template.content || '');
+    }
+  };
+
+  const handleTemplateSubmit = ({ title, content }) => {
+    applyTemplateContent(title, content);
   };
 
   const handleClearDraft = () => {
-    if (window.confirm('Are you sure you want to clear this guest draft?')) {
-      resetGuestDocument();
-    }
+    setConfirmState({ open: true, type: 'clear' });
+  };
+
+  const handleConfirmClear = () => {
+    resetGuestDocument();
+    setConfirmState({ open: false, type: null });
+    showToast('Draft cleared', 'info');
   };
 
   return (
     <div className="space-y-3 max-w-7xl mx-auto px-2 sm:px-4 py-2">
-      {/* Guest Mode Banner & Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-2xl border border-slate-200/80 shadow-xs no-print">
         <div className="flex items-center gap-3 min-w-0">
           <div className="p-2 rounded-xl bg-amber-50 text-amber-600 hidden sm:block">
@@ -109,7 +170,6 @@ const GuestEditorPage = () => {
           </div>
         </div>
 
-        {/* Action: Save to Account */}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -133,25 +193,20 @@ const GuestEditorPage = () => {
         </div>
       </div>
 
-      {/* Template selector drawer (if toggled) */}
       {showTemplates && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm animate-in fade-in duration-150 space-y-3 no-print">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Choose a Document Template</h4>
-            <button
-              type="button"
-              onClick={() => setShowTemplates(false)}
-              className="text-xs text-slate-400 hover:text-slate-600"
-            >
+            <button type="button" onClick={() => setShowTemplates(false)} className="text-xs text-slate-400 hover:text-slate-600">
               Close
             </button>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             {DOCUMENT_TEMPLATES.map((tmpl) => (
               <button
                 key={tmpl.id}
                 type="button"
-                onClick={() => handleApplyTemplate(tmpl)}
+                onClick={() => handleSelectTemplate(tmpl)}
                 className="flex flex-col items-start p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-left transition"
               >
                 <span className="text-sm font-bold text-slate-800">{tmpl.title}</span>
@@ -169,21 +224,61 @@ const GuestEditorPage = () => {
         </div>
       )}
 
-      {/* Full Google Docs Rich Text Editor in Guest Mode */}
       <RichTextEditor
         value={guestDocument.content}
         onChange={setGuestContent}
         placeholder="Write freely as a guest without signing in. Everything is saved in your browser..."
-        onExportPdf={() => exportPdf(exportPayload)}
-        onExportDocx={() => exportDocx(exportPayload)}
-        onExportTxt={() => exportTxt(exportPayload)}
-        onExportMd={() => exportMd(exportPayload)}
-        onExportHtml={() => exportHtml(exportPayload)}
+        onExportPdf={() => runExport(exportPdf, 'PDF')}
+        onExportDocx={() => runExport(exportDocx, 'Word')}
+        onExportTxt={() => runExport(exportTxt, 'TXT')}
+        onExportMd={() => runExport(exportMd, 'Markdown')}
+        onExportHtml={() => {
+          try {
+            exportHtml(exportPayload);
+            showToast('HTML downloaded', 'success');
+          } catch {
+            showToast('Failed to export HTML', 'error');
+          }
+        }}
+        onExportPptx={() => runExport(exportPptx, 'PowerPoint')}
         onNewDocument={handleClearDraft}
         onDeleteDocument={handleClearDraft}
         isGuest={true}
         saveStatus="Saved to browser"
+        exportLoading={exportLoading}
       />
+
+      <TemplateDetailsModal
+        isOpen={templateModalOpen}
+        onClose={() => {
+          setTemplateModalOpen(false);
+          setPendingTemplate(null);
+        }}
+        template={pendingTemplate}
+        onSubmit={handleTemplateSubmit}
+      />
+
+      <ConfirmModal
+        isOpen={confirmState.open && confirmState.type === 'overwrite'}
+        onClose={() => setConfirmState({ open: false, type: null })}
+        onConfirm={handleConfirmOverwrite}
+        title="Replace current content?"
+        message="Applying this template will replace your current guest draft. Continue?"
+        confirmLabel="Replace"
+        danger
+      />
+
+      <ConfirmModal
+        isOpen={confirmState.open && confirmState.type === 'clear'}
+        onClose={() => setConfirmState({ open: false, type: null })}
+        onConfirm={handleConfirmClear}
+        title="Clear draft?"
+        message="Are you sure you want to clear this guest draft? This cannot be undone."
+        confirmLabel="Clear draft"
+        danger
+      />
+
+      <Toast message={toast.message} type={toast.type} onClose={clearToast} />
     </div>
   );
 };
