@@ -2,8 +2,9 @@ import { useState, useRef, useEffect } from 'react';
 import { 
   FileText, Undo, Redo, Download, Printer, Search, 
   Table, Image as ImageIcon, Link as LinkIcon, CheckSquare, 
-  Minus, HelpCircle, Keyboard, Info, FilePlus, Copy, Trash2
+  Minus, Keyboard, Info, FilePlus, Trash2, Presentation
 } from 'lucide-react';
+import Modal from '../common/Modal.jsx';
 
 const MenuDropdown = ({ label, items, isOpen, onToggle, onClose }) => {
   const menuRef = useRef(null);
@@ -33,7 +34,7 @@ const MenuDropdown = ({ label, items, isOpen, onToggle, onClose }) => {
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 top-full mt-1 z-50 min-w-[200px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl animate-in fade-in-50 zoom-in-95 duration-100">
+        <div className="absolute left-0 top-full mt-1 z-50 min-w-[220px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl animate-in fade-in-50 zoom-in-95 duration-100">
           {items.map((item, idx) => {
             if (item.type === 'divider') {
               return <div key={idx} className="my-1 border-t border-slate-100" />;
@@ -78,6 +79,7 @@ const EditorMenuBar = ({
   onExportTxt,
   onExportMd,
   onExportHtml,
+  onExportPptx,
   onOpenFindReplace,
   onOpenWordCount,
   onOpenShortcuts,
@@ -85,9 +87,11 @@ const EditorMenuBar = ({
   onOpenInsertImage,
   onNewDocument,
   onDeleteDocument,
-  isGuest = false
+  isGuest = false,
+  exportLoading = false
 }) => {
   const [activeMenu, setActiveMenu] = useState(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const toggleMenu = (name) => {
     setActiveMenu((curr) => (curr === name ? null : name));
@@ -114,15 +118,21 @@ const EditorMenuBar = ({
     editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
   };
 
+  const wrapExport = (fn) => () => {
+    if (exportLoading) return;
+    fn?.();
+  };
+
   const fileItems = [
     { label: 'New Document', icon: <FilePlus size={14} />, onClick: onNewDocument },
     { type: 'divider' },
     { label: 'Save Document', icon: <FileText size={14} />, shortcut: 'Ctrl+S', onClick: onSave },
-    { label: 'Download as PDF (.pdf)', icon: <Download size={14} />, onClick: onExportPdf },
-    { label: 'Download as Word (.docx)', icon: <Download size={14} />, onClick: onExportDocx },
-    { label: 'Download as Plain Text (.txt)', icon: <Download size={14} />, onClick: onExportTxt },
-    { label: 'Download as Markdown (.md)', icon: <Download size={14} />, onClick: onExportMd },
-    { label: 'Download as Web Page (.html)', icon: <Download size={14} />, onClick: onExportHtml },
+    { label: 'Download as PDF (.pdf)', icon: <Download size={14} />, onClick: wrapExport(onExportPdf), disabled: exportLoading },
+    { label: 'Download as Word (.docx)', icon: <Download size={14} />, onClick: wrapExport(onExportDocx), disabled: exportLoading },
+    { label: 'Download as PowerPoint (.pptx)', icon: <Presentation size={14} />, onClick: wrapExport(onExportPptx), disabled: exportLoading || !onExportPptx },
+    { label: 'Download as Plain Text (.txt)', icon: <Download size={14} />, onClick: wrapExport(onExportTxt), disabled: exportLoading },
+    { label: 'Download as Markdown (.md)', icon: <Download size={14} />, onClick: wrapExport(onExportMd), disabled: exportLoading },
+    { label: 'Download as Web Page (.html)', icon: <Download size={14} />, onClick: wrapExport(onExportHtml), disabled: exportLoading },
     { type: 'divider' },
     { label: 'Print Document', icon: <Printer size={14} />, shortcut: 'Ctrl+P', onClick: handlePrint },
     ...(onDeleteDocument ? [
@@ -178,19 +188,32 @@ const EditorMenuBar = ({
   const helpItems = [
     { label: 'Keyboard Shortcuts', icon: <Keyboard size={14} />, onClick: onOpenShortcuts },
     { type: 'divider' },
-    { label: 'About DocuEase', icon: <Info size={14} />, onClick: () => alert('DocuEase - Production Ready Google Docs Clone built with React, Vite, Tailwind, TipTap, Node.js & MongoDB.') }
+    { label: 'About DocuEase', icon: <Info size={14} />, onClick: () => setAboutOpen(true) }
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-1 border-b border-slate-200/80 bg-slate-50/70 px-4 py-1 editor-menubar no-print">
-      <MenuDropdown label="File" items={fileItems} isOpen={activeMenu === 'file'} onToggle={() => toggleMenu('file')} onClose={closeMenu} />
-      <MenuDropdown label="Edit" items={editItems} isOpen={activeMenu === 'edit'} onToggle={() => toggleMenu('edit')} onClose={closeMenu} />
-      <MenuDropdown label="View" items={viewItems} isOpen={activeMenu === 'view'} onToggle={() => toggleMenu('view')} onClose={closeMenu} />
-      <MenuDropdown label="Insert" items={insertItems} isOpen={activeMenu === 'insert'} onToggle={() => toggleMenu('insert')} onClose={closeMenu} />
-      <MenuDropdown label="Format" items={formatItems} isOpen={activeMenu === 'format'} onToggle={() => toggleMenu('format')} onClose={closeMenu} />
-      <MenuDropdown label="Tools" items={toolsItems} isOpen={activeMenu === 'tools'} onToggle={() => toggleMenu('tools')} onClose={closeMenu} />
-      <MenuDropdown label="Help" items={helpItems} isOpen={activeMenu === 'help'} onToggle={() => toggleMenu('help')} onClose={closeMenu} />
-    </div>
+    <>
+      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200/80 bg-slate-50/70 px-4 py-1 editor-menubar no-print">
+        <MenuDropdown label="File" items={fileItems} isOpen={activeMenu === 'file'} onToggle={() => toggleMenu('file')} onClose={closeMenu} />
+        <MenuDropdown label="Edit" items={editItems} isOpen={activeMenu === 'edit'} onToggle={() => toggleMenu('edit')} onClose={closeMenu} />
+        <MenuDropdown label="View" items={viewItems} isOpen={activeMenu === 'view'} onToggle={() => toggleMenu('view')} onClose={closeMenu} />
+        <MenuDropdown label="Insert" items={insertItems} isOpen={activeMenu === 'insert'} onToggle={() => toggleMenu('insert')} onClose={closeMenu} />
+        <MenuDropdown label="Format" items={formatItems} isOpen={activeMenu === 'format'} onToggle={() => toggleMenu('format')} onClose={closeMenu} />
+        <MenuDropdown label="Tools" items={toolsItems} isOpen={activeMenu === 'tools'} onToggle={() => toggleMenu('tools')} onClose={closeMenu} />
+        <MenuDropdown label="Help" items={helpItems} isOpen={activeMenu === 'help'} onToggle={() => toggleMenu('help')} onClose={closeMenu} />
+      </div>
+
+      <Modal isOpen={aboutOpen} onClose={() => setAboutOpen(false)} title="About DocuEase" size="sm">
+        <div className="space-y-3 text-sm text-slate-600">
+          <p className="font-bold text-slate-900">DocuEase</p>
+          <p>
+            Production-ready collaborative document editor built with React, Vite, Tailwind, TipTap,
+            Node.js, MongoDB, and Yjs real-time sync.
+          </p>
+          <p className="text-xs text-slate-400">Guest mode + authenticated cloud documents · Multi-format export including PPTX</p>
+        </div>
+      </Modal>
+    </>
   );
 };
 
