@@ -25,7 +25,6 @@ const LoginPage = () => {
     try {
       await login(form);
 
-      // If came from guest mode, migrate guest draft
       if (location.state?.fromGuest) {
         try {
           const raw = localStorage.getItem('docuease_guest_document');
@@ -47,7 +46,11 @@ const LoginPage = () => {
 
       navigate(location.state?.from?.pathname || '/dashboard', { replace: true });
     } catch (requestError) {
-      setError(requestError?.response?.data?.message || 'Unable to log in');
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.response?.data?.errors?.[0]?.msg ||
+          'Unable to log in'
+      );
     } finally {
       setLoading(false);
     }
@@ -59,6 +62,7 @@ const LoginPage = () => {
       subtitle="Sign in to access your persistent Google Docs, uploads, and collaborative files."
       actionLabel={loading ? 'Logging in...' : 'Sign In'}
       onSubmit={handleSubmit}
+      loading={loading}
       footer={
         <>
           No account yet? <Link to="/register" state={location.state} className="font-semibold text-blue-600 hover:underline">Create one</Link>

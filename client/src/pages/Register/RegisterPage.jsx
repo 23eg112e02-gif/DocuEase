@@ -25,7 +25,6 @@ const RegisterPage = () => {
     try {
       await register(form);
 
-      // If came from guest mode, migrate guest draft
       if (location.state?.fromGuest) {
         try {
           const raw = localStorage.getItem('docuease_guest_document');
@@ -47,7 +46,11 @@ const RegisterPage = () => {
 
       navigate('/dashboard', { replace: true });
     } catch (requestError) {
-      setError(requestError?.response?.data?.message || 'Unable to create account');
+      setError(
+        requestError?.response?.data?.message ||
+          requestError?.response?.data?.errors?.[0]?.msg ||
+          'Unable to create account'
+      );
     } finally {
       setLoading(false);
     }
@@ -59,6 +62,7 @@ const RegisterPage = () => {
       subtitle="Save documents, collaborate in real-time, and access your dashboard."
       actionLabel={loading ? 'Creating account...' : 'Create Free Account'}
       onSubmit={handleSubmit}
+      loading={loading}
       footer={
         <>
           Already registered? <Link to="/login" state={location.state} className="font-semibold text-blue-600 hover:underline">Log in</Link>
