@@ -4,10 +4,11 @@ import Input from '../common/Input.jsx';
 import { X, Image as ImageIcon, Upload, Globe } from 'lucide-react';
 
 const InsertImageModal = ({ isOpen, onClose, onInsert }) => {
-  const [tab, setTab] = useState('url'); // 'url' | 'upload'
+  const [tab, setTab] = useState('url');
   const [url, setUrl] = useState('');
   const [alt, setAlt] = useState('');
   const [preview, setPreview] = useState('');
+  const [error, setError] = useState('');
   const fileInputRef = useRef(null);
 
   if (!isOpen) return null;
@@ -17,10 +18,11 @@ const InsertImageModal = ({ isOpen, onClose, onInsert }) => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Please select a valid image file');
+      setError('Please select a valid image file');
       return;
     }
 
+    setError('');
     const reader = new FileReader();
     reader.onload = () => {
       setPreview(reader.result);
@@ -39,6 +41,7 @@ const InsertImageModal = ({ isOpen, onClose, onInsert }) => {
     setUrl('');
     setPreview('');
     setAlt('');
+    setError('');
   };
 
   return (
@@ -63,7 +66,10 @@ const InsertImageModal = ({ isOpen, onClose, onInsert }) => {
         <div className="flex rounded-xl bg-slate-100 p-1">
           <button
             type="button"
-            onClick={() => setTab('url')}
+            onClick={() => {
+              setTab('url');
+              setError('');
+            }}
             className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition ${
               tab === 'url' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
@@ -73,7 +79,10 @@ const InsertImageModal = ({ isOpen, onClose, onInsert }) => {
           </button>
           <button
             type="button"
-            onClick={() => setTab('upload')}
+            onClick={() => {
+              setTab('upload');
+              setError('');
+            }}
             className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition ${
               tab === 'upload' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
@@ -82,6 +91,10 @@ const InsertImageModal = ({ isOpen, onClose, onInsert }) => {
             Upload File
           </button>
         </div>
+
+        {error && (
+          <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {tab === 'url' ? (
