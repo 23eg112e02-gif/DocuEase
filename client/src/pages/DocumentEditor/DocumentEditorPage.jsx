@@ -37,7 +37,8 @@ const DocumentEditorPage = () => {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [seedReady, setSeedReady] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const [exportLoading, setExportLoading] = useState(false);
   const autoSaveTimerRef = useRef(null);
 
@@ -83,9 +84,10 @@ const DocumentEditorPage = () => {
         setSaveStatus('Saved to Cloud');
       } catch (_e) {
         setSaveStatus('Error saving');
+        showToast('Failed to save document', 'error');
       }
     }, 1200);
-  }, [id]);
+  }, [id, showToast]);
 
   const updateField = (key, value) => {
     setForm((current) => {
@@ -112,22 +114,24 @@ const DocumentEditorPage = () => {
     }
   };
 
-  const handleDelete = () => {
+  const handleDeleteRequest = () => {
     if (id === 'new') {
       navigate('/dashboard');
       return;
     }
-    setDeleteOpen(true);
+    setDeleteConfirmOpen(true);
   };
 
-  const confirmDelete = async () => {
+  const handleConfirmDelete = async () => {
+    setDeleteLoading(true);
     try {
       await deleteDocument(id);
-      setDeleteOpen(false);
+      setDeleteConfirmOpen(false);
+      showToast('Document deleted', 'info');
       navigate('/dashboard');
-    } catch {
+    } catch (_e) {
       showToast('Failed to delete document', 'error');
-      setDeleteOpen(false);
+      setDeleteLoading(false);
     }
   };
 
@@ -297,7 +301,7 @@ const DocumentEditorPage = () => {
         }}
         onExportPptx={() => runExport(exportPptx, 'PowerPoint')}
         onNewDocument={() => navigate('/documents/new')}
-        onDeleteDocument={handleDelete}
+        onDeleteDocument={handleDeleteRequest}
         isGuest={false}
         saveStatus={saveStatus}
         exportLoading={exportLoading}
@@ -320,13 +324,14 @@ const DocumentEditorPage = () => {
       />
 
       <ConfirmModal
-        isOpen={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
-        onConfirm={confirmDelete}
+        isOpen={deleteConfirmOpen}
+        onClose={() => !deleteLoading && setDeleteConfirmOpen(false)}
+        onConfirm={handleConfirmDelete}
         title="Delete document?"
         message="Are you sure you want to delete this document? This cannot be undone."
         confirmLabel="Delete"
         danger
+        loading={deleteLoading}
       />
 
       <Toast message={toast.message} type={toast.type} onClose={clearToast} />
