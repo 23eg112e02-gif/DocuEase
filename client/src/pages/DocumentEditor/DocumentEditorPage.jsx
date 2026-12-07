@@ -4,11 +4,14 @@ import RichTextEditor from '../../editor/RichTextEditor.jsx';
 import PresenceStack from '../../components/editor/PresenceStack.jsx';
 import ShareModal from '../../components/editor/ShareModal.jsx';
 import VersionHistoryModal from '../../components/editor/VersionHistoryModal.jsx';
+import ConfirmModal from '../../components/common/ConfirmModal.jsx';
+import Toast from '../../components/common/Toast.jsx';
+import useToast from '../../hooks/useToast.js';
 import { useDocument } from '../../hooks/useDocument.js';
 import { useCollaboration } from '../../hooks/useCollaboration.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { createDocument, updateDocument, deleteDocument } from '../../services/documentService.js';
-import { exportDocx, exportHtml, exportMd, exportPdf, exportTxt } from '../../services/exportService.js';
+import { exportDocx, exportHtml, exportMd, exportPdf, exportTxt, exportPptx } from '../../services/exportService.js';
 import { DOCUMENT_STATUSES } from '../../utils/constants.js';
 import {
   Star, Share2, ArrowLeft, History,
@@ -26,6 +29,7 @@ const DocumentEditorPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { document, loading } = useDocument(id);
+  const { toast, showToast, clearToast } = useToast();
 
   const [form, setForm] = useState(emptyDocument);
   const [saveStatus, setSaveStatus] = useState('Saved to Cloud');
@@ -33,6 +37,8 @@ const DocumentEditorPage = () => {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [seedReady, setSeedReady] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
   const autoSaveTimerRef = useRef(null);
 
   const collaborationEnabled = Boolean(id && id !== 'new' && user?.id);
@@ -99,20 +105,29 @@ const DocumentEditorPage = () => {
         await updateDocument(id, form);
       }
       setSaveStatus('Saved to Cloud');
+      showToast('Document saved', 'success');
     } catch (_e) {
       setSaveStatus('Error saving');
+      showToast('Failed to save document', 'error');
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (id === 'new') {
       navigate('/dashboard');
       return;
     }
+    setDeleteOpen(true);
+  };
 
-    if (window.confirm('Are you sure you want to delete this document?')) {
+  const confirmDelete = async () => {
+    try {
       await deleteDocument(id);
+      setDeleteOpen(false);
       navigate('/dashboard');
+    } catch {
+      showToast('Failed to delete document', 'error');
+      setDeleteOpen(false);
     }
   };
 
@@ -125,12 +140,25 @@ const DocumentEditorPage = () => {
       source: restoredDoc.source || 'manual'
     });
     setSaveStatus('Saved to Cloud');
+    showToast('Version restored', 'success');
   };
 
   const exportPayload = {
     documentId: id !== 'new' ? id : undefined,
     title: form.title || 'Untitled Document',
     content: form.content
+  };
+
+  const runExport = async (fn, label) => {
+    setExportLoading(true);
+    try {
+      await fn(exportPayload);
+      showToast(`${label} downloaded`, 'success');
+    } catch (err) {
+      showToast(err?.response?.data?.message || `Failed to export ${label}`, 'error');
+    } finally {
+      setExportLoading(false);
+    }
   };
 
   if (loading) {
@@ -255,15 +283,24 @@ const DocumentEditorPage = () => {
         }}
         onSeedApplied={() => setSeedReady(false)}
         onSave={handleManualSave}
-        onExportPdf={() => exportPdf(exportPayload)}
-        onExportDocx={() => exportDocx(exportPayload)}
-        onExportTxt={() => exportTxt(exportPayload)}
-        onExportMd={() => exportMd(exportPayload)}
-        onExportHtml={() => exportHtml(exportPayload)}
+        onExportPdf={() => runExport(exportPdf, 'PDF')}
+        onExportDocx={() => runExport(exportDocx, 'Word')}
+        onExportTxt={() => runExport(exportTxt, 'TXT')}
+        onExportMd={() => runExport(exportMd, 'Markdown')}
+        onExportHtml={() => {
+          try {
+            exportHtml(exportPayload);
+            showToast('HTML downloaded', 'success');
+          } catch {
+            showToast('Failed to export HTML', 'error');
+          }
+        }}
+        onExportPptx={() => runExport(exportPptx, 'PowerPoint')}
         onNewDocument={() => navigate('/documents/new')}
         onDeleteDocument={handleDelete}
         isGuest={false}
         saveStatus={saveStatus}
+        exportLoading={exportLoading}
       />
 
       <ShareModal
@@ -281,6 +318,18 @@ const DocumentEditorPage = () => {
         documentId={id}
         onRestored={handleVersionRestored}
       />
+
+      <ConfirmModal
+        isOpen={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={confirmDelete}
+        title="Delete document?"
+        message="Are you sure you want to delete this document? This cannot be undone."
+        confirmLabel="Delete"
+        danger
+      />
+
+      <Toast message={toast.message} type={toast.type} onClose={clearToast} />
     </div>
   );
 };

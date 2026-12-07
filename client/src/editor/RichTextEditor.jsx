@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
@@ -45,14 +45,15 @@ const RichTextEditor = ({
   onExportTxt,
   onExportMd,
   onExportHtml,
+  onExportPptx,
   onNewDocument,
   onDeleteDocument,
   isGuest = false,
-  saveStatus = ''
+  saveStatus = '',
+  exportLoading = false
 }) => {
   const collaborationEnabled = Boolean(collaboration?.enabled && collaboration?.provider && collaboration?.ydoc);
 
-  // Modals state
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false);
@@ -122,14 +123,12 @@ const RichTextEditor = ({
     }
   }, [collaborationEnabled, collaboration?.provider, collaboration?.ydoc, collaboration?.user?.id]);
 
-  // Synchronize non-collab value changes
   useEffect(() => {
     if (!collaborationEnabled && editor && value !== editor.getHTML()) {
       editor.commands.setContent(value || '', false);
     }
   }, [value, editor, collaborationEnabled]);
 
-  // Handle seed applied for collaborative documents
   useEffect(() => {
     if (!editor || !collaborationEnabled || !collaboration?.canSeed) {
       return;
@@ -141,25 +140,20 @@ const RichTextEditor = ({
     }
   }, [editor, collaborationEnabled, collaboration?.canSeed, value, onSeedApplied]);
 
-  // Keyboard shortcut listener
   useEffect(() => {
     const handleGlobalKeys = (e) => {
-      // Ctrl+S or Cmd+S -> Save
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         onSave?.();
       }
-      // Ctrl+F or Cmd+F -> Find & Replace
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         setIsFindReplaceOpen(true);
       }
-      // Ctrl+Shift+C -> Word count
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'c') {
         e.preventDefault();
         setIsWordCountOpen(true);
       }
-      // Ctrl+K -> Insert link
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsLinkModalOpen(true);
@@ -184,7 +178,6 @@ const RichTextEditor = ({
     editor.chain().focus().setImage({ src: url, alt }).run();
   };
 
-  // Live document statistics
   const wordCount = editor?.storage?.characterCount?.words?.() ?? (editor?.getText().trim() ? editor.getText().trim().split(/\s+/).length : 0);
   const charCount = editor?.storage?.characterCount?.characters?.() ?? (editor?.getText().length || 0);
   const readingTime = Math.max(1, Math.ceil(wordCount / 200));
@@ -202,7 +195,6 @@ const RichTextEditor = ({
 
   return (
     <div className={cn('flex flex-col rounded-2xl border border-slate-200/90 bg-white shadow-xl overflow-hidden', className)}>
-      {/* Menu Bar: File, Edit, View, Insert, Format, Tools, Help */}
       <EditorMenuBar
         editor={editor}
         onSave={onSave}
@@ -211,6 +203,7 @@ const RichTextEditor = ({
         onExportTxt={onExportTxt}
         onExportMd={onExportMd}
         onExportHtml={onExportHtml}
+        onExportPptx={onExportPptx}
         onOpenFindReplace={() => setIsFindReplaceOpen(true)}
         onOpenWordCount={() => setIsWordCountOpen(true)}
         onOpenShortcuts={() => setIsShortcutsOpen(true)}
@@ -219,21 +212,18 @@ const RichTextEditor = ({
         onNewDocument={onNewDocument}
         onDeleteDocument={onDeleteDocument}
         isGuest={isGuest}
+        exportLoading={exportLoading}
       />
 
-      {/* Formatting Toolbar */}
       <EditorToolbar
         editor={editor}
         onOpenInsertLink={() => setIsLinkModalOpen(true)}
         onOpenInsertImage={() => setIsImageModalOpen(true)}
       />
 
-      {/* Bubble Menu on text selection */}
       <SelectionBubbleMenu editor={editor} />
 
-      {/* Google Docs Canvas Workspace (Grey desktop background with centered white paper sheet) */}
       <div className="min-h-[750px] bg-[#f0f4f9] px-4 py-8 sm:px-8 overflow-y-auto flex flex-col items-center">
-        {/* Paper Sheet */}
         <div
           style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: 'top center' }}
           className="docs-page-canvas w-full max-w-[850px] min-h-[1050px] bg-white rounded-sm shadow-md hover:shadow-lg transition-shadow border border-slate-200/70"
@@ -242,7 +232,6 @@ const RichTextEditor = ({
         </div>
       </div>
 
-      {/* Google Docs Editor Footer Stats Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-2 text-xs text-slate-500 editor-footer no-print">
         <div className="flex items-center gap-4">
           <button
@@ -265,7 +254,6 @@ const RichTextEditor = ({
           )}
         </div>
 
-        {/* Zoom Controls & Help */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5">
             <Eye size={13} />
@@ -295,7 +283,6 @@ const RichTextEditor = ({
         </div>
       </div>
 
-      {/* Modals & Dialogs */}
       <InsertLinkModal
         isOpen={isLinkModalOpen}
         onClose={() => setIsLinkModalOpen(false)}
