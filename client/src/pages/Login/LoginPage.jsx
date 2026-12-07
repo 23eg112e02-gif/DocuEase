@@ -46,11 +46,7 @@ const LoginPage = () => {
 
       navigate(location.state?.from?.pathname || '/dashboard', { replace: true });
     } catch (requestError) {
-      setError(
-        requestError?.response?.data?.message ||
-          requestError?.response?.data?.errors?.[0]?.msg ||
-          'Unable to log in'
-      );
+      setError(requestError?.response?.data?.message || 'Unable to log in');
     } finally {
       setLoading(false);
     }
@@ -59,21 +55,44 @@ const LoginPage = () => {
   return (
     <AuthForm
       title="Welcome back"
-      subtitle="Sign in to access your persistent Google Docs, uploads, and collaborative files."
+      subtitle="Sign in to access your persistent documents, uploads, and collaborative files."
       actionLabel={loading ? 'Logging in...' : 'Sign In'}
-      onSubmit={handleSubmit}
       loading={loading}
+      onSubmit={handleSubmit}
       footer={
         <>
-          No account yet? <Link to="/register" state={location.state} className="font-semibold text-blue-600 hover:underline">Create one</Link>
+          No account yet?{' '}
+          <Link to="/register" state={location.state} className="font-semibold text-blue-600 hover:underline">
+            Create one
+          </Link>
         </>
       }
     >
-      {error ? <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700 border border-red-200">{error}</div> : null}
-      <Input label="Email" name="email" type="email" autoComplete="email" value={form.email} onChange={handleChange} required />
-      <Input label="Password" name="password" type="password" autoComplete="current-password" value={form.password} onChange={handleChange} required />
+      {error ? (
+        <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700 border border-red-200">{error}</div>
+      ) : null}
+      <Input
+        label="Email"
+        name="email"
+        type="email"
+        autoComplete="email"
+        value={form.email}
+        onChange={handleChange}
+        required
+      />
+      <Input
+        label="Password"
+        name="password"
+        type="password"
+        autoComplete="current-password"
+        value={form.password}
+        onChange={handleChange}
+        required
+      />
       <div className="text-right text-sm">
-        <Link to="/forgot-password" className="font-semibold text-blue-600 hover:underline">Forgot password?</Link>
+        <Link to="/forgot-password" className="font-semibold text-blue-600 hover:underline">
+          Forgot password?
+        </Link>
       </div>
     </AuthForm>
   );

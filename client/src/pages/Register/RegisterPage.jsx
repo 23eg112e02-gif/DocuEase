@@ -46,11 +46,7 @@ const RegisterPage = () => {
 
       navigate('/dashboard', { replace: true });
     } catch (requestError) {
-      setError(
-        requestError?.response?.data?.message ||
-          requestError?.response?.data?.errors?.[0]?.msg ||
-          'Unable to create account'
-      );
+      setError(requestError?.response?.data?.message || 'Unable to create account');
     } finally {
       setLoading(false);
     }
@@ -61,18 +57,47 @@ const RegisterPage = () => {
       title="Create your account"
       subtitle="Save documents, collaborate in real-time, and access your dashboard."
       actionLabel={loading ? 'Creating account...' : 'Create Free Account'}
-      onSubmit={handleSubmit}
       loading={loading}
+      onSubmit={handleSubmit}
       footer={
         <>
-          Already registered? <Link to="/login" state={location.state} className="font-semibold text-blue-600 hover:underline">Log in</Link>
+          Already registered?{' '}
+          <Link to="/login" state={location.state} className="font-semibold text-blue-600 hover:underline">
+            Log in
+          </Link>
         </>
       }
     >
-      {error ? <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700 border border-red-200">{error}</div> : null}
-      <Input label="Name" name="name" type="text" autoComplete="name" value={form.name} onChange={handleChange} required />
-      <Input label="Email" name="email" type="email" autoComplete="email" value={form.email} onChange={handleChange} required />
-      <Input label="Password" name="password" type="password" autoComplete="new-password" value={form.password} onChange={handleChange} required />
+      {error ? (
+        <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700 border border-red-200">{error}</div>
+      ) : null}
+      <Input
+        label="Name"
+        name="name"
+        type="text"
+        autoComplete="name"
+        value={form.name}
+        onChange={handleChange}
+        required
+      />
+      <Input
+        label="Email"
+        name="email"
+        type="email"
+        autoComplete="email"
+        value={form.email}
+        onChange={handleChange}
+        required
+      />
+      <Input
+        label="Password"
+        name="password"
+        type="password"
+        autoComplete="new-password"
+        value={form.password}
+        onChange={handleChange}
+        required
+      />
     </AuthForm>
   );
 };
